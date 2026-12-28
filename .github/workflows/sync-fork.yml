@@ -2,9 +2,8 @@ name: Sync Fork
 
 on:
   schedule:
-    # Se ejecuta todos los días a las 04:00 UTC
     - cron: '0 4 * * *'
-  workflow_dispatch: # Permite ejecutarlo manualmente cuando quieras
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -24,4 +23,3 @@ jobs:
           upstream_sync_repo: MUnique/OpenMU
           upstream_sync_branch: master
           target_sync_branch: master
-          target_branch_push_args: --force-with-lease
