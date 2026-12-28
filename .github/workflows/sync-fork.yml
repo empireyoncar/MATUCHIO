@@ -4,7 +4,7 @@ on:
   schedule:
     # Se ejecuta todos los días a las 04:00 UTC
     - cron: '0 4 * * *'
-  workflow_dispatch: # Te permite ejecutarlo manualmente cuando quieras
+  workflow_dispatch: # Permite ejecutarlo manualmente cuando quieras
 
 permissions:
   contents: write
@@ -13,10 +13,15 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Sync upstream changes
         uses: aormsby/Fork-Sync-With-Upstream-action@v3.4.1
         with:
           upstream_sync_repo: MUnique/OpenMU
           upstream_sync_branch: master
           target_sync_branch: master
-          git_push_args: --force-with-lease
+          target_branch_push_args: --force-with-lease
