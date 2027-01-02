@@ -158,6 +158,39 @@ All monsters and NPCs with their attributes (health, defense, damage, movement
 speed, attack range), the attribute set used for battle, their drops, their
 intelligence (AI) and their merchant/quest role.
 
+### Monster skills
+
+Many monsters have special skills which the game client shows with their own
+animation. In *Skills*, you define which of them a monster uses instead of its
+normal attack:
+
+![Skills of Nightmare](/img/admin-panel/monster-skills.png)
+
+Each skill has these settings:
+
+* **Number** — the number of the monster skill in the game client. It isn't the
+  number of a player skill. The client knows the numbers for each monster and
+  shows the normal attack for other ones.
+* **Chance (%)** — how often the skill replaces the normal attack. The chances
+  of several skills add up.
+* **Radius** — the area in which the skill hits, around the target or the
+  monster (*Is Around Monster*). With 0, it only hits the target.
+* **Magic Effect** — an optional effect for the hit targets, like a stun, with
+  its own chance and duration.
+* **Push Distance** and **Push Chance (%)** — whether hit players are pushed
+  away.
+
+![Editor of a monster skill](/img/admin-panel/monster-skill.png)
+
+A skill hits with the damage of a normal attack. By default, some
+monsters of Aida, Kanturu, Raklion and the Swamp of Calmness use each of their
+skills in 30 % of their attacks, Nightmare in 20 %.
+The original chances and effects are unknown.
+
+The skills are used by the default intelligence and the ones based on it. The
+monsters of some events, e.g. Crywolf, have their skills in the configuration
+of the event plug-in.
+
 ## Merchant stores
 
 Route `merchants`
@@ -525,9 +558,11 @@ change them with the list.
 
 Each entry knows in which version of the original game it was introduced, from
 the early version numbers before Season 1 (like 0.34, 0.95k or 0.99G+, as listed
-by the [MU Online history](https://github.com/Khdoop/mu-online-history)) up to
-Season 6 Episode 3. Content of patches without a known version number counts
-as introduced in the next version with a known number.
+by [MuHistory](https://github.com/AlighieriDemiurgs/MuHistory)) up to Season 6
+Episode 3. The later versions follow the
+[MU Online history](https://github.com/Khdoop/mu-online-history). Content of
+patches without a known version number counts as introduced in the next version
+with a known number.
 Select a version at the top and click **Restrict to game version** to activate
 all content up to this version and to deactivate everything which was
 introduced later — for example *Season 2* for a server without Summoners,
@@ -648,7 +683,9 @@ actions per row:
 
 * **Edit** — open the object in the form
 * **Duplicate** — create a copy, which is the fastest way to add a variant of an
-  existing monster or item
+  existing monster or item. What belongs to the object is copied as well, e.g.
+  the attributes, shop and quests of a monster, so changing the copy doesn't
+  affect the original
 * **Delete** — remove the object
 
 …and an **Add new** button at the bottom.

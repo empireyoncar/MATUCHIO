@@ -34,6 +34,7 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     private readonly IElement? _skillPowerUpDuration;
 
     private readonly IObjectPool<PathFinder> _pathFinderPool;
+    private readonly IRandomizer _randomizer;
 
     private bool _isCalculatingPath;
 
@@ -50,10 +51,12 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
     /// <param name="plugInManager">The plug in manager.</param>
     /// <param name="pathFinderPool">The path finder pool.</param>
     /// <param name="eventStateProvider">The event state provider.</param>
-    public Monster(MonsterSpawnArea spawnInfo, MonsterDefinition stats, GameMap map, IDropGenerator dropGenerator, INpcIntelligence npcIntelligence, PlugInManager plugInManager, IObjectPool<PathFinder> pathFinderPool, IEventStateProvider? eventStateProvider = null)
+    /// <param name="randomizer">The randomizer; the shared one when <c>null</c>.</param>
+    public Monster(MonsterSpawnArea spawnInfo, MonsterDefinition stats, GameMap map, IDropGenerator dropGenerator, INpcIntelligence npcIntelligence, PlugInManager plugInManager, IObjectPool<PathFinder> pathFinderPool, IEventStateProvider? eventStateProvider = null, IRandomizer? randomizer = null)
         : base(spawnInfo, stats, map, eventStateProvider, dropGenerator, plugInManager)
     {
         this._pathFinderPool = pathFinderPool;
+        this._randomizer = randomizer ?? Rand.GetRandomizer();
         this._walker = new Walker(this, this.GetStepDelay);
         this._intelligence = npcIntelligence;
 
@@ -126,6 +129,65 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
             await target.TryApplyElementalEffectsAsync(this, attackSkill, this._skillPowerUps, this._skillPowerUpDuration, hitInfo).ConfigureAwait(false);
 
             await this.ForEachWorldObserverAsync<IShowSkillAnimationPlugIn>(p => p.ShowSkillAnimationAsync(this, target, attackSkill, true), true).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Chooses the special skill for the next attack, depending on the chances of the <see cref="MonsterDefinition.Skills"/>.
+    /// </summary>
+    /// <returns>The chosen skill, or <c>null</c> when the monster should attack normally.</returns>
+    public MonsterSkill? ChooseSkill()
+    {
+        if (this.Definition.Skills.Count == 0)
+        {
+            return null;
+        }
+
+        var value = this._randomizer.NextInt(0, 100);
+        foreach (var skill in this.Definition.Skills)
+        {
+            value -= Math.Max(0, skill.ChancePercent);
+            if (value < 0)
+            {
+                return skill;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Attacks the specified target with a special skill, instead of a normal attack.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <param name="skill">The special skill.</param>
+    public async ValueTask AttackWithSkillAsync(IAttackable target, MonsterSkill skill)
+    {
+        await this.ForEachWorldObserverAsync<IShowMonsterSkillAnimationPlugIn>(p => p.ShowMonsterSkillAnimationAsync(this, target, skill.Number), true).ConfigureAwait(false);
+
+        foreach (var hitTarget in this.GetSkillTargets(target, skill))
+        {
+            var hitInfo = await hitTarget.AttackByAsync(this, null, false).ConfigureAwait(false);
+            if (hitInfo is null || !hitTarget.IsAlive)
+            {
+                continue;
+            }
+
+            if (this.Definition.AttackSkill is { } attackSkill)
+            {
+                await hitTarget.TryApplyElementalEffectsAsync(this, attackSkill, this._skillPowerUps, this._skillPowerUpDuration, hitInfo).ConfigureAwait(false);
+            }
+
+            // Stunned players can't be pushed, so the push comes first.
+            if (hitTarget is Player player && this._randomizer.NextInt(0, 100) < skill.PushChancePercent)
+            {
+                await this.PushAwayAsync(player, skill.PushDistance).ConfigureAwait(false);
+            }
+
+            if (this._randomizer.NextInt(0, 100) < skill.MagicEffectChancePercent)
+            {
+                await hitTarget.ApplyMonsterSkillEffectAsync(this, skill, hitInfo).ConfigureAwait(false);
+            }
         }
     }
 
@@ -262,8 +324,8 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
             return;
         }
 
-        var moveByX = Rand.NextInt(-this.Definition.MoveRange, this.Definition.MoveRange + 1);
-        var moveByY = Rand.NextInt(-this.Definition.MoveRange, this.Definition.MoveRange + 1);
+        var moveByX = this._randomizer.NextInt(-this.Definition.MoveRange, this.Definition.MoveRange + 1);
+        var moveByY = this._randomizer.NextInt(-this.Definition.MoveRange, this.Definition.MoveRange + 1);
 
         var newX = this.Position.X + moveByX;
         var newY = this.Position.Y + moveByY;
@@ -395,6 +457,22 @@ public sealed class Monster : AttackableNpcBase, IAttackable, IAttacker, ISuppor
         var movementSpeedFactor = this.Attributes[Stats.MovementSpeedFactor];
 
         return movementSpeedFactor > 0 ? movementSpeedFactor : 1.0;
+    }
+
+    private IEnumerable<IAttackable> GetSkillTargets(IAttackable target, MonsterSkill skill)
+    {
+        // The skill of a summoned monster must not hit its owner or other players.
+        if (skill.Radius == 0 || this.SummonedBy is not null)
+        {
+            return [target];
+        }
+
+        var center = skill.IsAroundMonster ? this.Position : target.Position;
+        return this.CurrentMap.GetAttackablesInRange(center, skill.Radius)
+            .Where(a => a is Player or Monster { SummonedBy: not null })
+            .Where(a => a.IsActive() && !a.IsAtSafezone() && a is not Player { IsInvisible: true })
+            .Union([target])
+            .ToList();
     }
 
     /// <summary>

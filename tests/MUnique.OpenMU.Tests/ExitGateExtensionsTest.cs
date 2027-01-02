@@ -4,6 +4,7 @@
 
 namespace MUnique.OpenMU.Tests;
 
+using MUnique.OpenMU.DataModel.Configuration;
 using MUnique.OpenMU.GameLogic;
 using MUnique.OpenMU.Pathfinding;
 
@@ -41,7 +42,7 @@ public class ExitGateExtensionsTest
         var gate = CreateGate(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue);
 
         Assert.That(gate.GetPossibleLandingPoints(), Is.EqualTo(new[] { new Point(byte.MaxValue, byte.MaxValue) }));
-        Assert.That(gate.GetRandomPoint(), Is.EqualTo(new Point(byte.MaxValue, byte.MaxValue)));
+        Assert.That(gate.GetRandomPoint(new ScriptedRandomizer().EnqueueIntegers(0)), Is.EqualTo(new Point(byte.MaxValue, byte.MaxValue)));
     }
 
     /// <summary>
@@ -62,9 +63,51 @@ public class ExitGateExtensionsTest
     public void RandomPointAlwaysBelongsToPossibleLandingPoints()
     {
         var gate = CreateGate(10, 20, 13, 23);
-        var possiblePoints = gate.GetPossibleLandingPoints().ToHashSet();
+        var possiblePoints = gate.GetPossibleLandingPoints().ToList();
+        var randomizer = new ScriptedRandomizer().EnqueueIntegers(Enumerable.Range(0, possiblePoints.Count).ToArray());
 
-        Assert.That(Enumerable.Range(0, 100).Select(_ => gate.GetRandomPoint()), Is.All.Matches<Point>(possiblePoints.Contains));
+        var chosen = Enumerable.Range(0, possiblePoints.Count).Select(_ => gate.GetRandomPoint(randomizer));
+
+        Assert.That(chosen, Is.EqualTo(possiblePoints));
+    }
+
+    /// <summary>
+    /// Tests that a random point is never a blocked one, as long as the gate has a walkable one.
+    /// </summary>
+    [Test]
+    public void RandomPointIsWalkable()
+    {
+        var gate = CreateGate(10, 20, 13, 23);
+        var walkablePoints = new[] { new Point(10, 22), new Point(12, 20) };
+        gate.Map = CreateMap(gate.GetPossibleLandingPoints().Except(walkablePoints));
+        var randomizer = new ScriptedRandomizer().EnqueueIntegers(0, 1);
+
+        Assert.That(walkablePoints.Select(_ => gate.GetRandomPoint(randomizer)), Is.EqualTo(walkablePoints));
+    }
+
+    /// <summary>
+    /// Tests that a gate without any walkable point still gives one of its points.
+    /// </summary>
+    [Test]
+    public void RandomPointOfBlockedGateBelongsToGate()
+    {
+        var gate = CreateGate(10, 20, 13, 23);
+        var possiblePoints = gate.GetPossibleLandingPoints().ToList();
+        gate.Map = CreateMap(possiblePoints);
+        var randomizer = new ScriptedRandomizer().EnqueueIntegers(0, possiblePoints.Count - 1);
+
+        Assert.That(new[] { gate.GetRandomPoint(randomizer), gate.GetRandomPoint(randomizer) }, Is.EqualTo(new[] { possiblePoints[0], possiblePoints[^1] }));
+    }
+
+    private static GameMapDefinition CreateMap(IEnumerable<Point> blockedPoints)
+    {
+        var terrainData = new byte[3 + (256 * 256)];
+        foreach (var point in blockedPoints)
+        {
+            terrainData[3 + (point.Y * 256) + point.X] = (byte)TerrainAttributeType.Blocked;
+        }
+
+        return new MUnique.OpenMU.Persistence.BasicModel.GameMapDefinition { TerrainData = terrainData };
     }
 
     private static DataModel.Configuration.ExitGate CreateGate(byte x1, byte y1, byte x2, byte y2)
