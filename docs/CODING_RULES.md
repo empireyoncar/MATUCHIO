@@ -16,7 +16,7 @@ A pull request does **one thing**. Everything you change should be explainable b
 the task.
 
 * **Don't change the target framework or package versions** unless that is the
-  task. A drive-by `net10.0` → `net11.0` in a csproj is not a cleanup.
+  task. A drive-by `net11.0` → `net12.0` in a csproj is not a cleanup.
 * **Don't commit local development configuration.** `launchSettings.json` and
   `ConnectionSettings.xml` hold your machine's setup, not the project's.
 * **Don't add demo, scratch or exploration files.** If it isn't a real test, it
@@ -165,6 +165,10 @@ When writing the update plugin:
      plugin whose re-run would clobber owner customizations may override the
      `ApplyAsync` overload which additionally receives the installed version
      (`null` when not installed) and apply just the delta from there.
+* `DataInitializationPostgreSqlTest` applies every update to a new database and
+  fails if one changes anything. Then either the initialization data doesn't
+  contain the change, or the update isn't idempotent. Fix that instead of adding
+  the update to its list of old exceptions.
 * `CreatedAt` is the date the update was first written — today's actual date
   for a new update. Don't invent one.
 * Decide `IsMandatory` deliberately: mandatory updates cannot be deselected, so
